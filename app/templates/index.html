@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Journal Extractor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & base ───────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0f0c29 0%, #1a1a2e 40%, #16213e 100%);
+      color: #e0e0e0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 4rem;
+    }
+
+    /* ── Header ─────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, #00d2ff, #7b2ff7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    header p {
+      margin-top: .5rem;
+      font-size: .95rem;
+      color: #9e9e9e;
+    }
+
+    /* ── Card ────────────────────────────────────────────── */
+    .card {
+      width: 100%;
+      max-width: 760px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      backdrop-filter: blur(12px);
+      padding: 2rem;
+      margin-bottom: 2rem;
+      transition: box-shadow .3s;
+    }
+    .card:hover { box-shadow: 0 0 30px rgba(123,47,247,.15); }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: .5rem;
+      font-size: .9rem;
+      color: #b0b0b0;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      resize: vertical;
+      background: rgba(0,0,0,0.25);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      color: #f0f0f0;
+      font-family: 'Inter', monospace;
+      font-size: .9rem;
+      padding: 1rem;
+      outline: none;
+      transition: border-color .25s;
+    }
+    textarea:focus { border-color: #7b2ff7; }
+
+    /* ── Button ──────────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      margin-top: 1.2rem;
+      padding: .75rem 2rem;
+      font-size: .95rem;
+      font-weight: 600;
+      color: #fff;
+      background: linear-gradient(135deg, #7b2ff7, #00d2ff);
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform .15s, box-shadow .25s;
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 24px rgba(123,47,247,.35); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2.5px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result ──────────────────────────────────────────── */
+    .result {
+      width: 100%;
+      max-width: 760px;
+    }
+    .result h2 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: .75rem;
+      color: #b0b0b0;
+    }
+    .result pre {
+      background: rgba(0,0,0,0.35);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px;
+      padding: 1.25rem;
+      font-size: .85rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      color: #a5f3c4;
+      min-height: 120px;
+      transition: border-color .25s;
+    }
+
+    /* ── Error toast ─────────────────────────────────────── */
+    .error-toast {
+      background: rgba(255,60,60,.12);
+      border: 1px solid rgba(255,60,60,.3);
+      color: #ff6b6b;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      font-size: .88rem;
+      margin-bottom: 1rem;
+      display: none;
+      max-width: 760px;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🧬 Journal Extractor</h1>
+    <p>Paste a scientific article below and extract structured fields using AI.</p>
+  </header>
+
+  <div class="card">
+    <label for="article">Article Text</label>
+    <textarea id="article" placeholder="Paste the full text of a scientific journal article here…"></textarea>
+    <button class="btn" id="submitBtn" onclick="submitArticle()">
+      <span class="spinner" id="spinner"></span>
+      Extract Fields
+    </button>
+  </div>
+
+  <div class="error-toast" id="errorToast"></div>
+
+  <div class="result">
+    <h2>Extraction Result</h2>
+    <pre id="output">Results will appear here…</pre>
+  </div>
+
+  <script>
+    async function submitArticle() {
+      const text = document.getElementById('article').value.trim();
+      const btn = document.getElementById('submitBtn');
+      const spinner = document.getElementById('spinner');
+      const output = document.getElementById('output');
+      const errorToast = document.getElementById('errorToast');
+
+      errorToast.style.display = 'none';
+
+      if (text.length < 50) {
+        errorToast.textContent = 'Please paste at least 50 characters of article text.';
+        errorToast.style.display = 'block';
+        return;
+      }
+
+      btn.disabled = true;
+      spinner.style.display = 'inline-block';
+      output.textContent = 'Extracting fields — this may take a few seconds…';
+
+      try {
+        const res = await fetch('/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ article_text: text }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.detail || 'Extraction failed');
+        }
+
+        output.textContent = JSON.stringify(data, null, 2);
+      } catch (err) {
+        errorToast.textContent = err.message;
+        errorToast.style.display = 'block';
+        output.textContent = 'Extraction failed — see error above.';
+      } finally {
+        btn.disabled = false;
+        spinner.style.display = 'none';
+      }
+    }
+  </script>
+</body>
+</html>

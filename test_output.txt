@@ -1,0 +1,111 @@
+D:\data engineer resources\project_kiran\venv\Lib\site-packages\pytest_asyncio\plugin.py:207: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts =============================
+platform win32 -- Python 3.13.1, pytest-8.3.4, pluggy-1.6.0 -- D:\data engineer resources\project_kiran\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\data engineer resources\project_kiran
+plugins: anyio-4.12.1, asyncio-0.25.0
+asyncio: mode=Mode.STRICT, asyncio_default_fixture_loop_scope=None
+collecting ... collected 1 item
+
+tests/test_llm_client.py::TestExtractFields::test_malformed_json_raises FAILED [100%]
+
+================================== FAILURES ===================================
+________________ TestExtractFields.test_malformed_json_raises _________________
+
+self = <tests.test_llm_client.TestExtractFields object at 0x0000018F589F1E50>
+mock_post = <AsyncMock name='post' id='1715178446464'>
+_mock_cfg = <MagicMock name='get_settings' id='1715178449152'>
+
+    @pytest.mark.asyncio
+    @patch("app.llm_client.get_settings", return_value=_mock_settings())
+    @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
+    async def test_malformed_json_raises(self, mock_post, _mock_cfg):
+        mock_post.return_value = _build_mock_response(
+            json_data={"choices": [{"message": {"content": "not valid json {"}}]}
+        )
+    
+        with pytest.raises(LLMError, match="not valid JSON"):
+>           await extract_fields("some article text")
+
+tests\test_llm_client.py:106: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+article_text = 'some article text'
+
+    async def extract_fields(article_text: str) -> ArticleExtraction:
+        """Process article text with hardening, multi-provider fallback, and validation retries."""
+        settings = get_settings()
+    
+        # 1. Cleaning and Truncation
+        article_text = clean_article_text(article_text)
+        article_text = truncate_text(article_text, settings.max_article_chars)
+    
+        # 2. Mock Mode Check
+        if settings.use_mock_llm:
+            logger.info("Using MOCK mode (fallback for demo purposes)...")
+            await asyncio.sleep(1.0)
+            return ArticleExtraction.model_validate(_get_mock_data(article_text))
+    
+        # 3. Determine provider sequence
+        primary = settings.llm_provider
+        secondary = "google" if primary == "openai" else "openai"
+        providers = [primary, secondary]
+    
+        # 4. Multi-provider loop
+        last_error = None
+        for provider in providers:
+            logger.info("Trying extraction with provider: %s", provider)
+    
+            # Internal validation retry loop
+            for v_attempt in range(2):
+                try:
+                    content = await _call_provider_api(article_text, provider, settings)
+                    data = _extract_json(content)
+                    return ArticleExtraction.model_validate(data)
+                except (LLMError, json.JSONDecodeError, Exception) as exc:
+                    if isinstance(exc, LLMError) and ("429" in str(exc) or "404" in str(exc)):
+                        logger.warning("Provider [%s] failed with [%s]. Falling back...", provider, exc)
+                        last_error = exc
+                        break
+    
+                    logger.warning("[%s] Attempt %d failed: %s", provider, v_attempt + 1, exc)
+                    last_error = exc
+                    await asyncio.sleep(1.0)
+                    continue
+    
+>       raise LLMError(f"All LLM providers failed. Last error: {last_error}")
+E       app.llm_client.LLMError: All LLM providers failed. Last error: Expecting value: line 1 column 1 (char 0)
+
+app\llm_client.py:232: LLMError
+
+During handling of the above exception, another exception occurred:
+
+self = <tests.test_llm_client.TestExtractFields object at 0x0000018F589F1E50>
+mock_post = <AsyncMock name='post' id='1715178446464'>
+_mock_cfg = <MagicMock name='get_settings' id='1715178449152'>
+
+    @pytest.mark.asyncio
+    @patch("app.llm_client.get_settings", return_value=_mock_settings())
+    @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
+    async def test_malformed_json_raises(self, mock_post, _mock_cfg):
+        mock_post.return_value = _build_mock_response(
+            json_data={"choices": [{"message": {"content": "not valid json {"}}]}
+        )
+    
+>       with pytest.raises(LLMError, match="not valid JSON"):
+E       AssertionError: Regex pattern did not match.
+E        Regex: 'not valid JSON'
+E        Input: 'All LLM providers failed. Last error: Expecting value: line 1 column 1 (char 0)'
+
+tests\test_llm_client.py:105: AssertionError
+------------------------------ Captured log call ------------------------------
+WARNING  app.llm_client:llm_client.py:227 [openai] Attempt 1 failed: Expecting value: line 1 column 1 (char 0)
+WARNING  app.llm_client:llm_client.py:227 [openai] Attempt 2 failed: Expecting value: line 1 column 1 (char 0)
+WARNING  app.llm_client:llm_client.py:227 [google] Attempt 1 failed: Expecting value: line 1 column 1 (char 0)
+WARNING  app.llm_client:llm_client.py:227 [google] Attempt 2 failed: Expecting value: line 1 column 1 (char 0)
+=========================== short test summary info ===========================
+FAILED tests/test_llm_client.py::TestExtractFields::test_malformed_json_raises
+============================== 1 failed in 7.59s ==============================
